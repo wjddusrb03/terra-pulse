@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TERRA PULSE — Real-time Global News Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Exo+2:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#040810;--surface:rgba(8,16,32,0.85);--glass:rgba(12,24,48,0.6);
+  --border:rgba(0,220,255,0.12);--cyan:#00dcff;--cyan-dim:rgba(0,220,255,0.3);
+  --orange:#ff6a2f;--purple:#a855f7;--green:#22d97a;--red:#ef4444;
+  --yellow:#f5a623;--teal:#06d6c4;--pink:#f472b6;
+  --text:#dfe6f0;--text-dim:#6b7d99;--text-bright:#f1f5f9;
+  --font-display:'Orbitron',monospace;--font-body:'Exo 2','Noto Sans KR',sans-serif;
+  --font-kr:'Noto Sans KR','Exo 2',sans-serif;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-body)}
+body{position:relative}
+
+/* ── Animated BG ── */
+#bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+/* ── Header ── */
+.header{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:16px 32px;
+  background:linear-gradient(180deg,rgba(4,8,16,0.95) 0%,rgba(4,8,16,0.4) 100%);
+  border-bottom:1px solid var(--border);backdrop-filter:blur(20px);
+}
+.logo{display:flex;align-items:center;gap:14px}
+.logo-icon{
+  width:38px;height:38px;border-radius:50%;
+  background:conic-gradient(from 0deg,var(--cyan),var(--purple),var(--orange),var(--cyan));
+  display:flex;align-items:center;justify-content:center;
+  animation:logoSpin 8s linear infinite;position:relative;
+}
+.logo-icon::after{
+  content:'';width:28px;height:28px;border-radius:50%;background:var(--bg);
+  position:absolute;
+}
+.logo-icon::before{
+  content:'';width:8px;height:8px;border-radius:50%;
+  background:var(--cyan);position:absolute;z-index:1;
+  box-shadow:0 0 12px var(--cyan);
+}
+@keyframes logoSpin{to{transform:rotate(360deg)}}
+.logo h1{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:4px;color:var(--text-bright)}
+.logo h1 span{color:var(--cyan);text-shadow:0 0 20px rgba(0,220,255,0.5)}
+.header-right{display:flex;align-items:center;gap:24px}
+.live-badge{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 14px;border-radius:20px;
+  background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);
+  font-family:var(--font-display);font-size:11px;letter-spacing:2px;color:var(--red);
+}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:livePulse 1.5s ease-in-out infinite}
+@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.7)}}
+.clock{font-family:var(--font-display);font-size:14px;color:var(--cyan);letter-spacing:2px}
+.clock small{color:var(--text-dim);font-size:10px;margin-left:6px}
+
+/* ── Globe Container ── */
+#globe-container{position:fixed;inset:0;z-index:1}
+
+/* ── Global Trending Panel (left) ── */
+.trending-panel{
+  position:fixed;top:80px;left:20px;width:340px;bottom:52px;z-index:90;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:16px;backdrop-filter:blur(30px);
+  display:flex;flex-direction:column;overflow:hidden;
+  animation:panelFadeIn 0.6s ease-out 2s both;
+}
+@keyframes panelFadeIn{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
+.trending-header{
+  padding:18px 22px 14px;border-bottom:1px solid var(--border);flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.trending-header h2{
+  font-family:var(--font-display);font-size:11px;letter-spacing:3px;
+  color:var(--cyan);display:flex;align-items:center;gap:10px;
+}
+.trending-header h2 .fire{font-size:14px;filter:none}
+.trending-header .refresh-btn{
+  width:28px;height:28px;border-radius:8px;border:1px solid var(--border);
+  background:transparent;color:var(--text-dim);cursor:pointer;font-size:14px;
+  display:flex;align-items:center;justify-content:center;transition:all 0.2s;
+}
+.trending-header .refresh-btn:hover{color:var(--cyan);border-color:var(--cyan-dim);transform:rotate(180deg)}
+.trending-list{flex:1;overflow-y:auto;padding:10px 14px;scrollbar-width:thin;scrollbar-color:var(--cyan-dim) transparent}
+.trending-list::-webkit-scrollbar{width:3px}
+.trending-list::-webkit-scrollbar-thumb{background:var(--cyan-dim);border-radius:3px}
+
+.trending-item{
+  padding:12px 14px;margin-bottom:6px;border-radius:10px;
+  border:1px solid transparent;background:rgba(255,255,255,0.015);
+  cursor:pointer;transition:all 0.2s;text-decoration:none;display:block;color:inherit;
+  position:relative;
+}
+.trending-item:hover{background:rgba(0,220,255,0.04);border-color:var(--border);transform:translateX(3px)}
+.trending-item .rank{
+  position:absolute;top:12px;left:14px;
+  font-family:var(--font-display);font-size:18px;font-weight:700;
+  color:rgba(0,220,255,0.15);line-height:1;
+}
+.trending-item .rank.top3{color:rgba(0,220,255,0.35)}
+.trending-item h4{
+  font-family:var(--font-kr);font-size:13px;font-weight:500;
+  line-height:1.5;color:var(--text-bright);margin-left:28px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.trending-item .trending-meta{
+  margin-left:28px;margin-top:6px;font-size:10px;color:var(--text-dim);
+  display:flex;align-items:center;gap:8px;
+}
+.trending-item .trending-meta .country-tag{
+  padding:2px 6px;border-radius:4px;background:rgba(0,220,255,0.08);
+  color:var(--cyan);font-weight:600;letter-spacing:0.5px;
+}
+
+/* ── Bottom News Ticker ── */
+.news-ticker{
+  position:fixed;bottom:0;left:0;right:0;height:44px;z-index:100;
+  background:rgba(4,8,16,0.92);border-top:1px solid var(--border);
+  backdrop-filter:blur(16px);display:flex;align-items:center;overflow:hidden;
+}
+.ticker-label{
+  flex-shrink:0;padding:0 16px;height:100%;display:flex;align-items:center;gap:8px;
+  background:rgba(0,220,255,0.08);border-right:1px solid var(--border);
+  font-family:var(--font-display);font-size:10px;letter-spacing:2px;color:var(--cyan);
+}
+.ticker-label .pulse-dot{
+  width:6px;height:6px;border-radius:50%;background:var(--cyan);
+  animation:livePulse 1.5s ease-in-out infinite;
+}
+.ticker-track{
+  flex:1;overflow:hidden;position:relative;
+}
+.ticker-content{
+  display:flex;align-items:center;gap:40px;white-space:nowrap;
+  animation:tickerScroll 60s linear infinite;
+  font-family:var(--font-kr);font-size:13px;color:var(--text);
+  padding-left:20px;
+}
+.ticker-content:hover{animation-play-state:paused}
+.ticker-item{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.ticker-item .ticker-flag{font-size:12px}
+.ticker-item .ticker-dot{width:4px;height:4px;border-radius:50%;background:var(--cyan);flex-shrink:0}
+.ticker-item a{color:var(--text);text-decoration:none;transition:color 0.2s}
+.ticker-item a:hover{color:var(--cyan)}
+@keyframes tickerScroll{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+
+/* ── News Panel ── */
+.news-panel{
+  position:fixed;top:72px;right:-520px;width:480px;bottom:52px;z-index:90;
+  background:var(--surface);border-left:1px solid var(--border);
+  border-radius:20px 0 0 20px;backdrop-filter:blur(30px);
+  transition:right 0.5s cubic-bezier(0.16,1,0.3,1);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.news-panel.open{right:0}
+.news-panel-header{
+  padding:24px 28px 16px;border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.news-panel-header h2{
+  font-family:var(--font-display);font-size:13px;letter-spacing:3px;
+  color:var(--text-dim);margin-bottom:8px;
+}
+.news-panel-header h3{
+  font-family:var(--font-kr);font-size:22px;font-weight:700;color:var(--text-bright);
+  display:flex;align-items:center;gap:12px;
+}
+.news-panel-header h3 .region-dot{
+  width:12px;height:12px;border-radius:50%;flex-shrink:0;
+}
+.close-btn{
+  position:absolute;top:20px;right:20px;width:36px;height:36px;
+  border-radius:10px;border:1px solid var(--border);background:var(--glass);
+  color:var(--text-dim);cursor:pointer;font-size:18px;
+  display:flex;align-items:center;justify-content:center;
+  transition:all 0.2s;
+}
+.close-btn:hover{background:rgba(239,68,68,0.15);border-color:rgba(239,68,68,0.3);color:var(--red)}
+
+/* ── Country Filter ── */
+.country-filter{
+  flex-shrink:0;padding:12px 20px;
+  display:flex;gap:6px;overflow-x:auto;
+  border-bottom:1px solid var(--border);
+  scrollbar-width:none;
+}
+.country-filter::-webkit-scrollbar{display:none}
+.country-chip{
+  padding:6px 14px;border-radius:20px;
+  border:1px solid var(--border);background:rgba(255,255,255,0.03);
+  color:var(--text-dim);cursor:pointer;
+  font-family:var(--font-kr);font-size:12px;font-weight:500;
+  transition:all 0.25s;white-space:nowrap;flex-shrink:0;
+  display:flex;align-items:center;gap:5px;
+}
+.country-chip:hover{color:var(--text);background:rgba(255,255,255,0.06)}
+.country-chip.active{
+  color:var(--text-bright);border-color:var(--cyan-dim);
+  background:rgba(0,220,255,0.1);
+}
+.country-chip .chip-flag{font-size:14px}
+.country-count{
+  font-family:var(--font-display);font-size:10px;
+  color:var(--text-dim);padding:2px 8px;
+  background:rgba(255,255,255,0.04);border-radius:10px;
+  margin-left:4px;
+}
+
+.news-list{flex:1;overflow-y:auto;padding:16px 20px;scrollbar-width:thin;scrollbar-color:var(--cyan-dim) transparent}
+.news-list::-webkit-scrollbar{width:4px}
+.news-list::-webkit-scrollbar-thumb{background:var(--cyan-dim);border-radius:4px}
+
+/* ── News Cards ── */
+.news-card{
+  padding:18px 20px;margin-bottom:10px;border-radius:14px;
+  border:1px solid transparent;background:rgba(255,255,255,0.02);
+  cursor:pointer;transition:all 0.25s ease;position:relative;
+  text-decoration:none;display:block;color:inherit;
+}
+.news-card:hover{
+  background:rgba(0,220,255,0.04);border-color:var(--border);
+  transform:translateX(-4px);
+}
+.news-card-source{
+  font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;
+  margin-bottom:8px;display:flex;align-items:center;gap:8px;
+}
+.news-card-source .src-dot{width:6px;height:6px;border-radius:50%}
+.news-card-country{
+  font-size:11px;color:var(--text-dim);margin-left:auto;
+  display:flex;align-items:center;gap:4px;
+}
+.news-card h4{
+  font-family:var(--font-kr);font-size:15px;font-weight:500;
+  line-height:1.55;color:var(--text-bright);margin-bottom:10px;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+}
+.news-card-meta{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:var(--text-dim);
+}
+.news-card-meta .time{display:flex;align-items:center;gap:5px}
+.news-card-meta .arrow{
+  opacity:0;transform:translateX(-8px);transition:all 0.25s;
+  color:var(--cyan);font-size:14px;
+}
+.news-card:hover .arrow{opacity:1;transform:translateX(0)}
+
+/* ── Loading ── */
+.news-loading{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:60px 0;gap:20px;
+}
+.loader-ring{
+  width:40px;height:40px;border-radius:50%;
+  border:3px solid var(--border);border-top-color:var(--cyan);
+  animation:spin 0.8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.news-loading span{font-size:13px;color:var(--text-dim);font-family:var(--font-kr)}
+
+.news-empty{
+  text-align:center;padding:60px 20px;color:var(--text-dim);
+  font-family:var(--font-kr);font-size:14px;line-height:1.8;
+}
+
+/* ── Info tooltip on globe ── */
+.globe-tooltip{
+  position:fixed;z-index:200;padding:8px 14px;
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:8px;backdrop-filter:blur(16px);
+  font-family:var(--font-kr);font-size:12px;color:var(--text-bright);
+  pointer-events:none;opacity:0;transition:opacity 0.2s;
+  white-space:nowrap;
+}
+.globe-tooltip.show{opacity:1}
+
+/* ── Intro Overlay ── */
+.intro-overlay{
+  position:fixed;inset:0;z-index:500;background:var(--bg);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:opacity 0.8s ease,visibility 0.8s;
+}
+.intro-overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.intro-title{
+  font-family:var(--font-display);font-size:42px;font-weight:900;
+  letter-spacing:10px;color:var(--text-bright);
+  animation:introFadeUp 1s ease-out 0.3s both;
+}
+.intro-title span{color:var(--cyan);text-shadow:0 0 40px rgba(0,220,255,0.6)}
+.intro-sub{
+  font-family:var(--font-kr);font-size:15px;color:var(--text-dim);
+  margin-top:16px;letter-spacing:2px;
+  animation:introFadeUp 1s ease-out 0.6s both;
+}
+.intro-loader{
+  margin-top:40px;width:200px;height:2px;background:rgba(255,255,255,0.06);
+  border-radius:2px;overflow:hidden;animation:introFadeUp 1s ease-out 0.9s both;
+}
+.intro-loader-bar{
+  height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--purple));
+  border-radius:2px;transition:width 0.3s;
+}
+@keyframes introFadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Responsive ── */
+@media(max-width:768px){
+  .header{padding:12px 16px}
+  .logo h1{font-size:14px;letter-spacing:2px}
+  .clock{display:none}
+  .trending-panel{display:none}
+  .news-panel{width:100%;right:-100%;border-radius:20px 20px 0 0;top:auto;height:70vh;bottom:0}
+  .news-panel.open{right:0}
+  .news-ticker{height:36px}
+  .ticker-content{font-size:11px}
+  .intro-title{font-size:24px;letter-spacing:4px}
+}
+@media(max-width:1200px){
+  .trending-panel{width:280px;left:12px}
+}
+
+/* ── Scanline Effect ── */
+.scanline{
+  position:fixed;inset:0;z-index:999;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+  opacity:0.4;
+}
+
+@keyframes cardSlideIn{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:translateX(0)}}
+</style>
+</head>
+<body>
+
+<div class="scanline"></div>
+
+<!-- Intro -->
+<div class="intro-overlay" id="intro">
+  <div class="intro-title">TERRA <span>PULSE</span></div>
+  <div class="intro-sub">Real-time Global News Explorer</div>
+  <div class="intro-loader"><div class="intro-loader-bar" id="intro-bar"></div></div>
+</div>
+
+<!-- BG Stars -->
+<canvas id="bg-canvas"></canvas>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <h1>TERRA <span>PULSE</span></h1>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+    <div class="clock" id="clock">--:--:-- <small>UTC</small></div>
+  </div>
+</header>
+
+<!-- Globe -->
+<div id="globe-container"></div>
+
+<!-- Tooltip -->
+<div class="globe-tooltip" id="tooltip"></div>
+
+<!-- News Panel -->
+<div class="news-panel" id="news-panel">
+  <div class="news-panel-header">
+    <h2>REGIONAL NEWS</h2>
+    <h3 id="panel-region-name"><span class="region-dot" id="panel-dot"></span><span id="panel-title">Select Region</span></h3>
+    <button class="close-btn" id="close-panel">&times;</button>
+  </div>
+  <div class="country-filter" id="country-filter"></div>
+  <div class="news-list" id="news-list"></div>
+</div>
+
+<!-- Global Trending Panel -->
+<div class="trending-panel" id="trending-panel">
+  <div class="trending-header">
+    <h2><span class="fire">&#9733;</span> GLOBAL HOT</h2>
+    <button class="refresh-btn" id="refresh-trending" title="Refresh">&#8635;</button>
+  </div>
+  <div class="trending-list" id="trending-list">
+    <div class="news-loading"><div class="loader-ring"></div><span>Collecting global trends...</span></div>
+  </div>
+</div>
+
+<!-- Bottom News Ticker -->
+<div class="news-ticker" id="news-ticker">
+  <div class="ticker-label"><span class="pulse-dot"></span>BREAKING</div>
+  <div class="ticker-track"><div class="ticker-content" id="ticker-content">Loading global breaking news...</div></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  COUNTRY DATA
+// ═══════════════════════════════════════════════════
+const COUNTRY_NAMES = {
+  KR:'S. Korea',JP:'Japan',CN:'China',IN:'India',ID:'Indonesia',TH:'Thailand',VN:'Vietnam',
+  PH:'Philippines',MY:'Malaysia',SG:'Singapore',TW:'Taiwan',HK:'Hong Kong',BD:'Bangladesh',
+  PK:'Pakistan',NP:'Nepal',LK:'Sri Lanka',KH:'Cambodia',MM:'Myanmar',MN:'Mongolia',
+  GB:'UK',DE:'Germany',FR:'France',IT:'Italy',ES:'Spain',NL:'Netherlands',
+  PL:'Poland',SE:'Sweden',NO:'Norway',DK:'Denmark',FI:'Finland',CH:'Switzerland',
+  AT:'Austria',BE:'Belgium',PT:'Portugal',GR:'Greece',CZ:'Czechia',RO:'Romania',
+  HU:'Hungary',IE:'Ireland',UA:'Ukraine',RU:'Russia',BG:'Bulgaria',HR:'Croatia',
+  RS:'Serbia',SK:'Slovakia',SI:'Slovenia',LT:'Lithuania',LV:'Latvia',EE:'Estonia',
+  US:'USA',CA:'Canada',
+  BR:'Brazil',AR:'Argentina',MX:'Mexico',CL:'Chile',CO:'Colombia',PE:'Peru',
+  VE:'Venezuela',EC:'Ecuador',CU:'Cuba',BO:'Bolivia',PY:'Paraguay',UY:'Uruguay',
+  AE:'UAE',SA:'Saudi Arabia',IL:'Israel',IQ:'Iraq',KW:'Kuwait',LB:'Lebanon',
+  QA:'Qatar',BH:'Bahrain',OM:'Oman',JO:'Jordan',PS:'Palestine',TR:'Turkey',
+  ZA:'S. Africa',NG:'Nigeria',EG:'Egypt',KE:'Kenya',GH:'Ghana',TZ:'Tanzania',
+  UG:'Uganda',ET:'Ethiopia',SN:'Senegal',CI:'Ivory Coast',MA:'Morocco',TN:'Tunisia',
+  DZ:'Algeria',CM:'Cameroon',ZW:'Zimbabwe',
+  AU:'Australia',NZ:'New Zealand'
+};
+
+function getFlagEmoji(cc){
+  return String.fromCodePoint(...[...cc.toUpperCase()].map(c=>0x1F1E6+c.charCodeAt(0)-65));
+}
+
+// ═══════════════════════════════════════════════════
+//  REGIONS — 7 regions, 80+ countries
+// ═══════════════════════════════════════════════════
+const REGIONS = [
+  {
+    id:'asia', name:'Asia', nameEn:'Asia',
+    lat:35, lng:105, color:'#22d97a',
+    countries:['KR','JP','CN','IN','ID','TH','VN','PH','MY','SG','TW','HK','BD','PK','NP','LK','KH','MM','MN'],
+    cities:[
+      {lat:37.57,lng:126.98,name:'Seoul',cc:'KR'},{lat:35.68,lng:139.65,name:'Tokyo',cc:'JP'},
+      {lat:39.90,lng:116.41,name:'Beijing',cc:'CN'},{lat:28.61,lng:77.21,name:'New Delhi',cc:'IN'},
+      {lat:31.23,lng:121.47,name:'Shanghai',cc:'CN'},{lat:1.35,lng:103.82,name:'Singapore',cc:'SG'},
+      {lat:13.76,lng:100.50,name:'Bangkok',cc:'TH'},{lat:22.32,lng:114.17,name:'Hong Kong',cc:'HK'},
+      {lat:-6.21,lng:106.85,name:'Jakarta',cc:'ID'},{lat:14.60,lng:120.98,name:'Manila',cc:'PH'},
+      {lat:21.03,lng:105.85,name:'Hanoi',cc:'VN'},{lat:3.14,lng:101.69,name:'Kuala Lumpur',cc:'MY'},
+      {lat:25.03,lng:121.57,name:'Taipei',cc:'TW'},{lat:23.81,lng:90.41,name:'Dhaka',cc:'BD'},
+      {lat:33.69,lng:73.04,name:'Islamabad',cc:'PK'},{lat:27.72,lng:85.32,name:'Kathmandu',cc:'NP'},
+      {lat:47.92,lng:106.91,name:'Ulaanbaatar',cc:'MN'},{lat:6.93,lng:79.84,name:'Colombo',cc:'LK'},
+      {lat:11.56,lng:104.92,name:'Phnom Penh',cc:'KH'},{lat:16.87,lng:96.20,name:'Yangon',cc:'MM'},
+    ]
+  },
+  {
+    id:'europe', name:'Europe', nameEn:'Europe',
+    lat:50, lng:10, color:'#a855f7',
+    countries:['GB','DE','FR','IT','ES','NL','PL','SE','NO','DK','FI','CH','AT','BE','PT','GR','CZ','RO','HU','IE','UA','RU','BG','HR','RS','SK','SI','LT','LV','EE'],
+    cities:[
+      {lat:51.51,lng:-0.13,name:'London',cc:'GB'},{lat:48.86,lng:2.35,name:'Paris',cc:'FR'},
+      {lat:52.52,lng:13.41,name:'Berlin',cc:'DE'},{lat:41.90,lng:12.50,name:'Rome',cc:'IT'},
+      {lat:40.42,lng:-3.70,name:'Madrid',cc:'ES'},{lat:52.37,lng:4.90,name:'Amsterdam',cc:'NL'},
+      {lat:52.23,lng:21.01,name:'Warsaw',cc:'PL'},{lat:59.33,lng:18.07,name:'Stockholm',cc:'SE'},
+      {lat:59.91,lng:10.75,name:'Oslo',cc:'NO'},{lat:55.68,lng:12.57,name:'Copenhagen',cc:'DK'},
+      {lat:60.17,lng:24.94,name:'Helsinki',cc:'FI'},{lat:46.95,lng:7.45,name:'Bern',cc:'CH'},
+      {lat:48.21,lng:16.37,name:'Vienna',cc:'AT'},{lat:50.85,lng:4.35,name:'Brussels',cc:'BE'},
+      {lat:38.72,lng:-9.14,name:'Lisbon',cc:'PT'},{lat:37.98,lng:23.73,name:'Athens',cc:'GR'},
+      {lat:50.08,lng:14.44,name:'Prague',cc:'CZ'},{lat:44.43,lng:26.10,name:'Bucharest',cc:'RO'},
+      {lat:47.50,lng:19.04,name:'Budapest',cc:'HU'},{lat:53.35,lng:-6.26,name:'Dublin',cc:'IE'},
+      {lat:50.45,lng:30.52,name:'Kyiv',cc:'UA'},{lat:55.76,lng:37.62,name:'Moscow',cc:'RU'},
+      {lat:42.70,lng:23.32,name:'Sofia',cc:'BG'},{lat:45.81,lng:15.98,name:'Zagreb',cc:'HR'},
+      {lat:44.79,lng:20.46,name:'Belgrade',cc:'RS'},{lat:48.15,lng:17.11,name:'Bratislava',cc:'SK'},
+      {lat:46.06,lng:14.51,name:'Ljubljana',cc:'SI'},{lat:54.69,lng:25.28,name:'Vilnius',cc:'LT'},
+      {lat:56.95,lng:24.11,name:'Riga',cc:'LV'},{lat:59.44,lng:24.75,name:'Tallinn',cc:'EE'},
+    ]
+  },
+  {
+    id:'namerica', name:'N. America', nameEn:'N. America',
+    lat:40, lng:-100, color:'#00dcff',
+    countries:['US','CA'],
+    cities:[
+      {lat:40.71,lng:-74.01,name:'New York',cc:'US'},{lat:34.05,lng:-118.24,name:'LA',cc:'US'},
+      {lat:41.88,lng:-87.63,name:'Chicago',cc:'US'},{lat:37.77,lng:-122.42,name:'San Francisco',cc:'US'},
+      {lat:43.65,lng:-79.38,name:'Toronto',cc:'CA'},{lat:25.76,lng:-80.19,name:'Miami',cc:'US'},
+      {lat:38.91,lng:-77.04,name:'Washington DC',cc:'US'},{lat:45.50,lng:-73.57,name:'Montreal',cc:'CA'},
+      {lat:47.61,lng:-122.33,name:'Seattle',cc:'US'},{lat:33.45,lng:-112.07,name:'Phoenix',cc:'US'},
+      {lat:29.76,lng:-95.37,name:'Houston',cc:'US'},{lat:49.28,lng:-123.12,name:'Vancouver',cc:'CA'},
+    ]
+  },
+  {
+    id:'samerica', name:'S. America', nameEn:'S. America',
+    lat:-15, lng:-60, color:'#ff6a2f',
+    countries:['BR','AR','MX','CL','CO','PE','VE','EC','CU','BO','PY','UY'],
+    cities:[
+      {lat:-23.55,lng:-46.63,name:'Sao Paulo',cc:'BR'},{lat:-34.60,lng:-58.38,name:'Buenos Aires',cc:'AR'},
+      {lat:-22.91,lng:-43.17,name:'Rio de Janeiro',cc:'BR'},{lat:19.43,lng:-99.13,name:'Mexico City',cc:'MX'},
+      {lat:-12.05,lng:-77.04,name:'Lima',cc:'PE'},{lat:-33.45,lng:-70.67,name:'Santiago',cc:'CL'},
+      {lat:4.71,lng:-74.07,name:'Bogota',cc:'CO'},{lat:10.48,lng:-66.90,name:'Caracas',cc:'VE'},
+      {lat:-0.18,lng:-78.47,name:'Quito',cc:'EC'},{lat:23.11,lng:-82.37,name:'Havana',cc:'CU'},
+      {lat:-16.50,lng:-68.15,name:'La Paz',cc:'BO'},{lat:-25.26,lng:-57.58,name:'Asuncion',cc:'PY'},
+      {lat:-34.88,lng:-56.17,name:'Montevideo',cc:'UY'},{lat:20.67,lng:-103.35,name:'Guadalajara',cc:'MX'},
+    ]
+  },
+  {
+    id:'mideast', name:'Middle East', nameEn:'Middle East',
+    lat:28, lng:45, color:'#f5a623',
+    countries:['AE','SA','IL','IQ','KW','LB','QA','BH','OM','JO','PS','TR'],
+    cities:[
+      {lat:25.20,lng:55.27,name:'Dubai',cc:'AE'},{lat:24.47,lng:54.37,name:'Abu Dhabi',cc:'AE'},
+      {lat:32.07,lng:34.78,name:'Tel Aviv',cc:'IL'},{lat:21.42,lng:39.83,name:'Mecca',cc:'SA'},
+      {lat:33.89,lng:35.50,name:'Beirut',cc:'LB'},{lat:33.31,lng:44.37,name:'Baghdad',cc:'IQ'},
+      {lat:29.38,lng:47.99,name:'Kuwait City',cc:'KW'},{lat:25.29,lng:51.53,name:'Doha',cc:'QA'},
+      {lat:26.23,lng:50.59,name:'Manama',cc:'BH'},{lat:23.59,lng:58.38,name:'Muscat',cc:'OM'},
+      {lat:31.95,lng:35.93,name:'Amman',cc:'JO'},{lat:41.01,lng:28.98,name:'Istanbul',cc:'TR'},
+      {lat:39.93,lng:32.85,name:'Ankara',cc:'TR'},{lat:24.69,lng:46.72,name:'Riyadh',cc:'SA'},
+    ]
+  },
+  {
+    id:'africa', name:'Africa', nameEn:'Africa',
+    lat:2, lng:20, color:'#f472b6',
+    countries:['ZA','NG','EG','KE','GH','TZ','UG','ET','SN','CI','MA','TN','DZ','CM','ZW'],
+    cities:[
+      {lat:-33.93,lng:18.42,name:'Cape Town',cc:'ZA'},{lat:6.52,lng:3.38,name:'Lagos',cc:'NG'},
+      {lat:30.04,lng:31.24,name:'Cairo',cc:'EG'},{lat:-1.29,lng:36.82,name:'Nairobi',cc:'KE'},
+      {lat:5.56,lng:-0.19,name:'Accra',cc:'GH'},{lat:-6.79,lng:39.28,name:'Dar es Salaam',cc:'TZ'},
+      {lat:0.35,lng:32.58,name:'Kampala',cc:'UG'},{lat:9.02,lng:38.75,name:'Addis Ababa',cc:'ET'},
+      {lat:14.69,lng:-17.44,name:'Dakar',cc:'SN'},{lat:5.36,lng:-4.01,name:'Abidjan',cc:'CI'},
+      {lat:33.59,lng:-7.59,name:'Casablanca',cc:'MA'},{lat:36.81,lng:10.18,name:'Tunis',cc:'TN'},
+      {lat:36.74,lng:3.09,name:'Algiers',cc:'DZ'},{lat:3.87,lng:11.52,name:'Yaounde',cc:'CM'},
+      {lat:-17.83,lng:31.05,name:'Harare',cc:'ZW'},{lat:-26.20,lng:28.05,name:'Johannesburg',cc:'ZA'},
+    ]
+  },
+  {
+    id:'oceania', name:'Oceania', nameEn:'Oceania',
+    lat:-28, lng:145, color:'#06d6c4',
+    countries:['AU','NZ'],
+    cities:[
+      {lat:-33.87,lng:151.21,name:'Sydney',cc:'AU'},{lat:-37.81,lng:144.96,name:'Melbourne',cc:'AU'},
+      {lat:-36.85,lng:174.76,name:'Auckland',cc:'NZ'},{lat:-27.47,lng:153.03,name:'Brisbane',cc:'AU'},
+      {lat:-31.95,lng:115.86,name:'Perth',cc:'AU'},{lat:-41.29,lng:174.78,name:'Wellington',cc:'NZ'},
+      {lat:-35.28,lng:149.13,name:'Canberra',cc:'AU'},{lat:-34.93,lng:138.60,name:'Adelaide',cc:'AU'},
+    ]
+  }
+];
+
+// ═══════════════════════════════════════════════════
+//  NEWS SOURCES — Google News RSS (80+ countries)
+// ═══════════════════════════════════════════════════
+const NEWS_SOURCES = {
+  // Asia
+  KR:'https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko',
+  JP:'https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja',
+  CN:'https://news.google.com/rss?hl=zh-CN&gl=CN&ceid=CN:zh-Hans',
+  IN:'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en',
+  ID:'https://news.google.com/rss?hl=id&gl=ID&ceid=ID:id',
+  TH:'https://news.google.com/rss?hl=th&gl=TH&ceid=TH:th',
+  VN:'https://news.google.com/rss?hl=vi&gl=VN&ceid=VN:vi',
+  PH:'https://news.google.com/rss?hl=en-PH&gl=PH&ceid=PH:en',
+  MY:'https://news.google.com/rss?hl=ms&gl=MY&ceid=MY:ms',
+  SG:'https://news.google.com/rss?hl=en-SG&gl=SG&ceid=SG:en',
+  TW:'https://news.google.com/rss?hl=zh-TW&gl=TW&ceid=TW:zh-Hant',
+  HK:'https://news.google.com/rss?hl=zh-HK&gl=HK&ceid=HK:zh-Hant',
+  BD:'https://news.google.com/rss?hl=bn&gl=BD&ceid=BD:bn',
+  PK:'https://news.google.com/rss?hl=en-PK&gl=PK&ceid=PK:en',
+  NP:'https://news.google.com/rss?hl=en-NP&gl=NP&ceid=NP:en',
+  LK:'https://news.google.com/rss?hl=en-LK&gl=LK&ceid=LK:en',
+  KH:'https://news.google.com/rss?hl=en-KH&gl=KH&ceid=KH:en',
+  MM:'https://news.google.com/rss?hl=en-MM&gl=MM&ceid=MM:en',
+  MN:'https://news.google.com/rss?hl=en-MN&gl=MN&ceid=MN:en',
+  // Europe
+  GB:'https://news.google.com/rss?hl=en-GB&gl=GB&ceid=GB:en',
+  DE:'https://news.google.com/rss?hl=de&gl=DE&ceid=DE:de',
+  FR:'https://news.google.com/rss?hl=fr&gl=FR&ceid=FR:fr',
+  IT:'https://news.google.com/rss?hl=it&gl=IT&ceid=IT:it',
+  ES:'https://news.google.com/rss?hl=es&gl=ES&ceid=ES:es',
+  NL:'https://news.google.com/rss?hl=nl&gl=NL&ceid=NL:nl',
+  PL:'https://news.google.com/rss?hl=pl&gl=PL&ceid=PL:pl',
+  SE:'https://news.google.com/rss?hl=sv&gl=SE&ceid=SE:sv',
+  NO:'https://news.google.com/rss?hl=no&gl=NO&ceid=NO:no',
+  DK:'https://news.google.com/rss?hl=da&gl=DK&ceid=DK:da',
+  FI:'https://news.google.com/rss?hl=fi&gl=FI&ceid=FI:fi',
+  CH:'https://news.google.com/rss?hl=de-CH&gl=CH&ceid=CH:de',
+  AT:'https://news.google.com/rss?hl=de-AT&gl=AT&ceid=AT:de',
+  BE:'https://news.google.com/rss?hl=fr-BE&gl=BE&ceid=BE:fr',
+  PT:'https://news.google.com/rss?hl=pt-PT&gl=PT&ceid=PT:pt-150',
+  GR:'https://news.google.com/rss?hl=el&gl=GR&ceid=GR:el',
+  CZ:'https://news.google.com/rss?hl=cs&gl=CZ&ceid=CZ:cs',
+  RO:'https://news.google.com/rss?hl=ro&gl=RO&ceid=RO:ro',
+  HU:'https://news.google.com/rss?hl=hu&gl=HU&ceid=HU:hu',
+  IE:'https://news.google.com/rss?hl=en-IE&gl=IE&ceid=IE:en',
+  UA:'https://news.google.com/rss?hl=uk&gl=UA&ceid=UA:uk',
+  RU:'https://news.google.com/rss?hl=ru&gl=RU&ceid=RU:ru',
+  BG:'https://news.google.com/rss?hl=bg&gl=BG&ceid=BG:bg',
+  HR:'https://news.google.com/rss?hl=hr&gl=HR&ceid=HR:hr',
+  RS:'https://news.google.com/rss?hl=sr&gl=RS&ceid=RS:sr',
+  SK:'https://news.google.com/rss?hl=sk&gl=SK&ceid=SK:sk',
+  SI:'https://news.google.com/rss?hl=sl&gl=SI&ceid=SI:sl',
+  LT:'https://news.google.com/rss?hl=lt&gl=LT&ceid=LT:lt',
+  LV:'https://news.google.com/rss?hl=lv&gl=LV&ceid=LV:lv',
+  EE:'https://news.google.com/rss?hl=et&gl=EE&ceid=EE:et',
+  // North America
+  US:'https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en',
+  CA:'https://news.google.com/rss?hl=en-CA&gl=CA&ceid=CA:en',
+  // South America
+  BR:'https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419',
+  AR:'https://news.google.com/rss?hl=es-419&gl=AR&ceid=AR:es-419',
+  MX:'https://news.google.com/rss?hl=es-419&gl=MX&ceid=MX:es-419',
+  CL:'https://news.google.com/rss?hl=es-419&gl=CL&ceid=CL:es-419',
+  CO:'https://news.google.com/rss?hl=es-419&gl=CO&ceid=CO:es-419',
+  PE:'https://news.google.com/rss?hl=es-419&gl=PE&ceid=PE:es-419',
+  VE:'https://news.google.com/rss?hl=es-419&gl=VE&ceid=VE:es-419',
+  EC:'https://news.google.com/rss?hl=es-419&gl=EC&ceid=EC:es-419',
+  CU:'https://news.google.com/rss?hl=es-419&gl=CU&ceid=CU:es-419',
+  BO:'https://news.google.com/rss?hl=es-419&gl=BO&ceid=BO:es-419',
+  PY:'https://news.google.com/rss?hl=es-419&gl=PY&ceid=PY:es-419',
+  UY:'https://news.google.com/rss?hl=es-419&gl=UY&ceid=UY:es-419',
+  // Middle East
+  AE:'https://news.google.com/rss?hl=ar&gl=AE&ceid=AE:ar',
+  SA:'https://news.google.com/rss?hl=ar&gl=SA&ceid=SA:ar',
+  IL:'https://news.google.com/rss?hl=he&gl=IL&ceid=IL:he',
+  IQ:'https://news.google.com/rss?hl=ar&gl=IQ&ceid=IQ:ar',
+  KW:'https://news.google.com/rss?hl=ar&gl=KW&ceid=KW:ar',
+  LB:'https://news.google.com/rss?hl=ar&gl=LB&ceid=LB:ar',
+  QA:'https://news.google.com/rss?hl=ar&gl=QA&ceid=QA:ar',
+  BH:'https://news.google.com/rss?hl=ar&gl=BH&ceid=BH:ar',
+  OM:'https://news.google.com/rss?hl=ar&gl=OM&ceid=OM:ar',
+  JO:'https://news.google.com/rss?hl=ar&gl=JO&ceid=JO:ar',
+  PS:'https://news.google.com/rss?hl=ar&gl=PS&ceid=PS:ar',
+  TR:'https://news.google.com/rss?hl=tr&gl=TR&ceid=TR:tr',
+  // Africa
+  ZA:'https://news.google.com/rss?hl=en-ZA&gl=ZA&ceid=ZA:en',
+  NG:'https://news.google.com/rss?hl=en-NG&gl=NG&ceid=NG:en',
+  EG:'https://news.google.com/rss?hl=ar&gl=EG&ceid=EG:ar',
+  KE:'https://news.google.com/rss?hl=en-KE&gl=KE&ceid=KE:en',
+  GH:'https://news.google.com/rss?hl=en-GH&gl=GH&ceid=GH:en',
+  TZ:'https://news.google.com/rss?hl=en-TZ&gl=TZ&ceid=TZ:en',
+  UG:'https://news.google.com/rss?hl=en-UG&gl=UG&ceid=UG:en',
+  ET:'https://news.google.com/rss?hl=en-ET&gl=ET&ceid=ET:en',
+  SN:'https://news.google.com/rss?hl=fr-SN&gl=SN&ceid=SN:fr',
+  CI:'https://news.google.com/rss?hl=fr-CI&gl=CI&ceid=CI:fr',
+  MA:'https://news.google.com/rss?hl=fr-MA&gl=MA&ceid=MA:fr',
+  TN:'https://news.google.com/rss?hl=fr-TN&gl=TN&ceid=TN:fr',
+  DZ:'https://news.google.com/rss?hl=fr-DZ&gl=DZ&ceid=DZ:fr',
+  CM:'https://news.google.com/rss?hl=fr-CM&gl=CM&ceid=CM:fr',
+  ZW:'https://news.google.com/rss?hl=en-ZW&gl=ZW&ceid=ZW:en',
+  // Oceania
+  AU:'https://news.google.com/rss?hl=en-AU&gl=AU&ceid=AU:en',
+  NZ:'https://news.google.com/rss?hl=en-NZ&gl=NZ&ceid=NZ:en',
+};
+
+const RSS2JSON = 'https://api.rss2json.com/v1/api.json?rss_url=';
+let newsCache = {};       // per-country cache
+let activeRegion = null;
+let activeCountry = null; // null = all
+
+// ═══════════════════════════════════════════════════
+//  STAR BACKGROUND
+// ═══════════════════════════════════════════════════
+(function initStars(){
+  const c = document.getElementById('bg-canvas');
+  const ctx = c.getContext('2d');
+  let stars = [];
+  function resize(){c.width=window.innerWidth;c.height=window.innerHeight;initField()}
+  function initField(){
+    stars=[];
+    for(let i=0;i<200;i++){
+      stars.push({
+        x:Math.random()*c.width,y:Math.random()*c.height,
+        r:Math.random()*1.2+0.3,a:Math.random(),speed:Math.random()*0.005+0.002
+      });
+    }
+  }
+  function draw(){
+    ctx.clearRect(0,0,c.width,c.height);
+    stars.forEach(s=>{
+      s.a+=s.speed;
+      const alpha=0.3+Math.sin(s.a)*0.3;
+      ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(140,180,255,${alpha})`;ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  resize();draw();
+  window.addEventListener('resize',resize);
+})();
+
+// ═══════════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════════
+function updateClock(){
+  const n=new Date();
+  const utc=n.toUTCString().slice(17,25);
+  const local=n.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  document.getElementById('clock').innerHTML=`${local} <small>KST</small> &nbsp;|&nbsp; ${utc} <small>UTC</small>`;
+}
+setInterval(updateClock,1000);updateClock();
+
+// ═══════════════════════════════════════════════════
+//  THREE.JS + GLOBE SETUP
+// ═══════════════════════════════════════════════════
+const container = document.getElementById('globe-container');
+const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50,window.innerWidth/window.innerHeight,0.1,2000);
+camera.position.set(0,0,320);
+
+// Orbit Controls
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.rotateSpeed = 0.4;
+controls.enableZoom = true;
+controls.minDistance = 180;
+controls.maxDistance = 500;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.3;
+
+// Auto-rotation pause on user interaction
+let autoRotateTimer = null;
+const AUTO_ROTATE_DELAY = 5000; // 5 seconds after last interaction
+controls.addEventListener('start', ()=>{
+  controls.autoRotate = false;
+  if(autoRotateTimer) clearTimeout(autoRotateTimer);
+});
+controls.addEventListener('end', ()=>{
+  if(autoRotateTimer) clearTimeout(autoRotateTimer);
+  autoRotateTimer = setTimeout(()=>{
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = activeRegion ? 0.15 : 0.3;
+  }, AUTO_ROTATE_DELAY);
+});
+
+// Globe sphere
+const globeRadius = 100;
+const globeGeo = new THREE.SphereGeometry(globeRadius, 64, 64);
+
+// Fallback shader material (shown while texture loads)
+const fallbackMat = new THREE.ShaderMaterial({
+  uniforms:{
+    time:{value:0},
+    baseColor:{value:new THREE.Color('#0a1628')},
+    gridColor:{value:new THREE.Color('#0e3d5c')},
+    glowColor:{value:new THREE.Color('#00dcff')},
+  },
+  vertexShader:`
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    void main(){
+      vUv=uv; vNormal=normalize(normalMatrix*normal);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+    }
+  `,
+  fragmentShader:`
+    uniform float time;
+    uniform vec3 baseColor;
+    uniform vec3 gridColor;
+    uniform vec3 glowColor;
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    void main(){
+      float gridLat=smoothstep(0.02,0.0,abs(fract(vUv.y*18.0)-0.5)-0.48);
+      float gridLng=smoothstep(0.02,0.0,abs(fract(vUv.x*36.0)-0.5)-0.48);
+      float grid=max(gridLat,gridLng)*0.3;
+      float fresnel=pow(1.0-abs(dot(vNormal,vec3(0.0,0.0,1.0))),3.0);
+      vec3 col=baseColor+gridColor*grid+glowColor*fresnel*0.4;
+      float n=fract(sin(dot(vUv*40.0,vec2(12.9898,78.233)))*43758.5453);
+      col+=vec3(n*0.02);
+      gl_FragColor=vec4(col,1.0);
+    }
+  `
+});
+const globeMesh = new THREE.Mesh(globeGeo, fallbackMat);
+scene.add(globeMesh);
+
+// Load earth textures from CDN
+const textureLoader = new THREE.TextureLoader();
+
+// Grid overlay sphere (transparent, on top of texture)
+const gridOverlayGeo = new THREE.SphereGeometry(globeRadius+0.3, 64, 64);
+const gridOverlayMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  uniforms:{},
+  vertexShader:`
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    void main(){
+      vUv=uv; vNormal=normalize(normalMatrix*normal);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+    }
+  `,
+  fragmentShader:`
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    void main(){
+      float gridLat=smoothstep(0.015,0.0,abs(fract(vUv.y*18.0)-0.5)-0.49);
+      float gridLng=smoothstep(0.015,0.0,abs(fract(vUv.x*36.0)-0.5)-0.49);
+      float grid=max(gridLat,gridLng);
+      float fresnel=pow(1.0-abs(dot(vNormal,vec3(0.0,0.0,1.0))),2.0);
+      float alpha=grid*0.12 + fresnel*0.08;
+      gl_FragColor=vec4(0.0, 0.86, 1.0, alpha);
+    }
+  `
+});
+const gridOverlay = new THREE.Mesh(gridOverlayGeo, gridOverlayMat);
+gridOverlay.visible = false;
+scene.add(gridOverlay);
+
+// Load the earth night texture
+textureLoader.load(
+  'https://unpkg.com/three-globe/example/img/earth-night.jpg',
+  function(earthTex){
+    earthTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const earthMat = new THREE.MeshPhongMaterial({
+      map: earthTex,
+      bumpScale: 0.8,
+      emissiveMap: earthTex,
+      emissive: new THREE.Color('#335577'),
+      emissiveIntensity: 0.6,
+      shininess: 15,
+      specular: new THREE.Color('#111a2a'),
+    });
+    // Try loading bump map
+    textureLoader.load(
+      'https://unpkg.com/three-globe/example/img/earth-topology.png',
+      function(bumpTex){
+        earthMat.bumpMap = bumpTex;
+        earthMat.needsUpdate = true;
+      }
+    );
+    globeMesh.material = earthMat;
+    gridOverlay.visible = true;
+  },
+  undefined,
+  function(){
+    // Texture load failed — keep fallback shader
+    console.log('Earth texture fallback: using procedural shader');
+  }
+);
+
+// Atmosphere glow
+const atmosGeo = new THREE.SphereGeometry(globeRadius*1.15, 64, 64);
+const atmosMat = new THREE.ShaderMaterial({
+  uniforms:{glowColor:{value:new THREE.Color('#00dcff')}},
+  vertexShader:`
+    varying vec3 vNormal;
+    void main(){
+      vNormal=normalize(normalMatrix*normal);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+    }
+  `,
+  fragmentShader:`
+    uniform vec3 glowColor;
+    varying vec3 vNormal;
+    void main(){
+      float intensity=pow(0.65-dot(vNormal,vec3(0.0,0.0,1.0)),4.0);
+      gl_FragColor=vec4(glowColor,intensity*0.35);
+    }
+  `,
+  blending:THREE.AdditiveBlending,
+  side:THREE.BackSide,
+  transparent:true,
+});
+scene.add(new THREE.Mesh(atmosGeo, atmosMat));
+
+// Lights (needed for MeshPhongMaterial)
+scene.add(new THREE.AmbientLight(0x334466, 0.8));
+const sunLight = new THREE.DirectionalLight(0xffffff, 0.6);
+sunLight.position.set(5, 3, 5);
+scene.add(sunLight);
+
+// ═══════════════════════════════════════════════════
+//  CITY POINT MARKERS
+// ═══════════════════════════════════════════════════
+function latLngToVec3(lat, lng, radius){
+  const phi = (90-lat)*Math.PI/180;
+  const theta = (lng+180)*Math.PI/180;
+  return new THREE.Vector3(
+    -radius*Math.sin(phi)*Math.cos(theta),
+    radius*Math.cos(phi),
+    radius*Math.sin(phi)*Math.sin(theta)
+  );
+}
+
+const markerGroup = new THREE.Group();
+scene.add(markerGroup);
+
+const regionMarkers = {};
+const allCityMeshes = [];
+
+REGIONS.forEach(region => {
+  regionMarkers[region.id] = [];
+  region.cities.forEach(city => {
+    const pos = latLngToVec3(city.lat, city.lng, globeRadius + 0.5);
+
+    // Outer ring
+    const ringGeo = new THREE.RingGeometry(2.0, 2.8, 24);
+    const ringMat = new THREE.MeshBasicMaterial({color:region.color, transparent:true, opacity:0.7, side:THREE.DoubleSide});
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.copy(pos);
+    ring.lookAt(new THREE.Vector3(0,0,0));
+    markerGroup.add(ring);
+
+    // Inner dot (larger for easier clicking)
+    const dotGeo = new THREE.CircleGeometry(1.6, 16);
+    const dotMat = new THREE.MeshBasicMaterial({color:region.color, transparent:true, opacity:0.9, side:THREE.DoubleSide});
+    const dot = new THREE.Mesh(dotGeo, dotMat);
+    dot.position.copy(pos);
+    dot.lookAt(new THREE.Vector3(0,0,0));
+    markerGroup.add(dot);
+
+    // Vertical beam
+    const beamGeo = new THREE.CylinderGeometry(0.15, 0.15, 8, 8);
+    const beamMat = new THREE.MeshBasicMaterial({color:region.color, transparent:true, opacity:0.25});
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    const outerPos = latLngToVec3(city.lat, city.lng, globeRadius + 4.5);
+    beam.position.copy(pos).lerp(outerPos, 0.5);
+    beam.lookAt(new THREE.Vector3(0,0,0));
+    beam.rotateX(Math.PI/2);
+    markerGroup.add(beam);
+
+    regionMarkers[region.id].push(ring, dot, beam);
+    allCityMeshes.push({mesh:dot, region:region, cityName:city.name, cc:city.cc, lat:city.lat, lng:city.lng});
+  });
+
+  // Region label
+  const centerPos = latLngToVec3(region.lat, region.lng, globeRadius + 12);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 28px Orbitron';
+  ctx.fillStyle = region.color;
+  ctx.textAlign = 'center';
+  ctx.fillText(region.nameEn, 128, 38);
+  const tex = new THREE.CanvasTexture(canvas);
+  const spriteMat = new THREE.SpriteMaterial({map:tex, transparent:true, opacity:0.6, depthTest:true});
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.position.copy(centerPos);
+  sprite.scale.set(28, 7, 1);
+  markerGroup.add(sprite);
+  regionMarkers[region.id].push(sprite);
+});
+
+// ═══════════════════════════════════════════════════
+//  PULSE RINGS
+// ═══════════════════════════════════════════════════
+const pulseRings = [];
+function createPulseRing(region){
+  const pos = latLngToVec3(region.lat, region.lng, globeRadius+0.8);
+  const geo = new THREE.RingGeometry(2, 2.5, 48);
+  const mat = new THREE.MeshBasicMaterial({color:region.color, transparent:true, opacity:0.8, side:THREE.DoubleSide});
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(pos);
+  mesh.lookAt(new THREE.Vector3(0,0,0));
+  markerGroup.add(mesh);
+  pulseRings.push({mesh, startTime:Date.now(), region:region.id, maxScale:15});
+}
+
+// ═══════════════════════════════════════════════════
+//  RAYCASTER FOR CLICKS
+// ═══════════════════════════════════════════════════
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const tooltip = document.getElementById('tooltip');
+
+// Helper: check if a marker is on the visible (front) side of the globe
+function isMarkerVisible(mesh){
+  const dir = mesh.position.clone().normalize();
+  const camDir = camera.position.clone().normalize();
+  return dir.dot(camDir) > 0;
+}
+
+renderer.domElement.addEventListener('mousemove', (e)=>{
+  mouse.x = (e.clientX/window.innerWidth)*2-1;
+  mouse.y = -(e.clientY/window.innerHeight)*2+1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const dots = allCityMeshes.map(c=>c.mesh);
+  const intersects = raycaster.intersectObjects(dots);
+
+  // Filter to only front-side markers
+  const frontHit = intersects.find(i => {
+    const c = allCityMeshes.find(c=>c.mesh===i.object);
+    return c && isMarkerVisible(c.mesh);
+  });
+
+  if(frontHit){
+    const hit = allCityMeshes.find(c=>c.mesh===frontHit.object);
+    if(hit){
+      const cName = COUNTRY_NAMES[hit.cc] || hit.cc;
+      tooltip.textContent = `${hit.cityName}, ${cName} — ${hit.region.nameEn}`;
+      tooltip.style.left = e.clientX+16+'px';
+      tooltip.style.top = e.clientY-10+'px';
+      tooltip.classList.add('show');
+      renderer.domElement.style.cursor = 'pointer';
+    }
+  } else {
+    tooltip.classList.remove('show');
+    renderer.domElement.style.cursor = 'grab';
+  }
+});
+
+renderer.domElement.addEventListener('click', (e)=>{
+  mouse.x = (e.clientX/window.innerWidth)*2-1;
+  mouse.y = -(e.clientY/window.innerHeight)*2+1;
+  raycaster.setFromCamera(mouse, camera);
+
+  const dots = allCityMeshes.map(c=>c.mesh);
+  const intersects = raycaster.intersectObjects(dots);
+  // Only accept clicks on front-side markers
+  const frontHit = intersects.find(i => {
+    const c = allCityMeshes.find(c=>c.mesh===i.object);
+    return c && isMarkerVisible(c.mesh);
+  });
+  if(frontHit){
+    const hit = allCityMeshes.find(c=>c.mesh===frontHit.object);
+    if(hit) selectRegion(hit.region.id, hit.cc);
+    return;
+  }
+  const globeHit = raycaster.intersectObject(globeMesh);
+  if(globeHit.length>0){
+    const p = globeHit[0].point;
+    const lat = 90 - Math.acos(p.y/globeRadius)*180/Math.PI;
+    const lng = Math.atan2(p.z,-p.x)*180/Math.PI - 180;
+    // Find nearest city marker — use haversine-like weighted distance
+    let nearestCity = null, minCityDist = Infinity;
+    allCityMeshes.forEach(c=>{
+      const dLat = c.lat-lat;
+      const dLng = c.lng-lng;
+      // Weight longitude by cos(lat) for better accuracy near poles
+      const cosLat = Math.cos(lat*Math.PI/180);
+      const d = Math.sqrt(dLat*dLat + (dLng*cosLat)*(dLng*cosLat));
+      if(d<minCityDist){minCityDist=d;nearestCity=c}
+    });
+    if(nearestCity && minCityDist<15){
+      selectRegion(nearestCity.region.id, nearestCity.cc);
+    } else {
+      let nearest = null, minDist = Infinity;
+      REGIONS.forEach(r=>{
+        const dLat = r.lat-lat;
+        const dLng = r.lng-lng;
+        const cosLat = Math.cos(lat*Math.PI/180);
+        const d = Math.sqrt(dLat*dLat + (dLng*cosLat)*(dLng*cosLat));
+        if(d<minDist){minDist=d;nearest=r}
+      });
+      if(nearest && minDist<25) selectRegion(nearest.id);
+    }
+  }
+});
+
+// (Region nav removed — users interact directly with the globe)
+
+function selectRegion(id, countryCode){
+  // If same region but different country, just switch the country filter
+  if(activeRegion === id && countryCode){
+    activateCountryChip(countryCode, REGIONS.find(r=>r.id===id));
+    return;
+  }
+  if(activeRegion === id && !countryCode){
+    closePanel();
+    return;
+  }
+  activeRegion = id;
+  activeCountry = countryCode || null;
+  const region = REGIONS.find(r=>r.id===id);
+  if(!region) return;
+
+  controls.autoRotate = false;
+  const camDist = camera.position.length();
+  const newCamPos = latLngToVec3(region.lat, region.lng, camDist);
+  animateCamera(newCamPos, 1200);
+
+  createPulseRing(region);
+  highlightRegion(id);
+  openPanel(region);
+  buildCountryFilter(region);
+
+  if(countryCode){
+    activateCountryChip(countryCode, region);
+  } else {
+    fetchRegionNews(region);
+  }
+}
+
+function activateCountryChip(code, region){
+  activeCountry = code;
+  countryFilterEl.querySelectorAll('.country-chip').forEach(c=>{
+    c.classList.toggle('active', c.dataset.code===code);
+  });
+  fetchCountryNews(code, region);
+}
+
+function animateCamera(targetPos, duration){
+  const start = camera.position.clone();
+  const startTime = Date.now();
+  function anim(){
+    const elapsed = Date.now()-startTime;
+    const t = Math.min(elapsed/duration, 1);
+    const ease = t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+    camera.position.lerpVectors(start, targetPos, ease);
+    camera.lookAt(0,0,0);
+    controls.target.set(0,0,0);
+    if(t<1) requestAnimationFrame(anim);
+    else {
+      // Resume auto-rotate after camera animation, but slowly
+      if(autoRotateTimer) clearTimeout(autoRotateTimer);
+      autoRotateTimer = setTimeout(()=>{
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.15;
+      }, 2000);
+    }
+  }
+  anim();
+}
+
+function highlightRegion(id){
+  REGIONS.forEach(r=>{
+    const isActive = r.id === id;
+    if(regionMarkers[r.id]){
+      regionMarkers[r.id].forEach(m=>{
+        if(m.material && m.material.opacity !== undefined){
+          m.material.opacity = isActive ? 1.0 : 0.25;
+        }
+      });
+    }
+  });
+}
+
+function resetHighlight(){
+  REGIONS.forEach(r=>{
+    if(regionMarkers[r.id]){
+      regionMarkers[r.id].forEach(m=>{
+        if(m.material && m.material.opacity !== undefined){
+          m.material.opacity = 0.7;
+        }
+      });
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════
+//  NEWS PANEL
+// ═══════════════════════════════════════════════════
+const panel = document.getElementById('news-panel');
+const newsList = document.getElementById('news-list');
+const panelTitle = document.getElementById('panel-title');
+const panelDot = document.getElementById('panel-dot');
+const countryFilterEl = document.getElementById('country-filter');
+
+function openPanel(region){
+  panelTitle.textContent = region.nameEn;
+  panelDot.style.background = region.color;
+  panel.classList.add('open');
+}
+
+function closePanel(){
+  panel.classList.remove('open');
+  activeRegion = null;
+  activeCountry = null;
+  resetHighlight();
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.3;
+}
+
+document.getElementById('close-panel').addEventListener('click', closePanel);
+
+// ═══════════════════════════════════════════════════
+//  COUNTRY FILTER CHIPS
+// ═══════════════════════════════════════════════════
+function buildCountryFilter(region){
+  let html = `<button class="country-chip active" data-code="ALL">All<span class="country-count">${region.countries.length}</span></button>`;
+  region.countries.forEach(code=>{
+    const name = COUNTRY_NAMES[code] || code;
+    const flag = getFlagEmoji(code);
+    html += `<button class="country-chip" data-code="${code}"><span class="chip-flag">${flag}</span>${name}</button>`;
+  });
+  countryFilterEl.innerHTML = html;
+
+  countryFilterEl.querySelectorAll('.country-chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      countryFilterEl.querySelectorAll('.country-chip').forEach(c=>c.classList.remove('active'));
+      chip.classList.add('active');
+      const code = chip.dataset.code;
+      if(code === 'ALL'){
+        activeCountry = null;
+        fetchRegionNews(region);
+      } else {
+        activeCountry = code;
+        fetchCountryNews(code, region);
+      }
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════════
+//  NEWS FETCHING
+// ═══════════════════════════════════════════════════
+async function fetchRegionNews(region){
+  showLoading();
+  const countryCodes = region.countries.slice(0,4); // load first 4
+  const allItems = [];
+
+  const fetches = countryCodes.map(code => fetchSingleCountry(code));
+  const results = await Promise.all(fetches);
+  results.forEach(items => allItems.push(...items));
+
+  allItems.sort((a,b)=>new Date(b.pubDate)-new Date(a.pubDate));
+  renderNews(allItems.slice(0, 30), region);
+}
+
+async function fetchCountryNews(code, region){
+  showLoading();
+  const items = await fetchSingleCountry(code);
+  items.sort((a,b)=>new Date(b.pubDate)-new Date(a.pubDate));
+  renderNews(items.slice(0, 20), region);
+}
+
+async function fetchSingleCountry(code){
+  // Check cache (5 min)
+  if(newsCache[code] && Date.now()-newsCache[code].time < 300000){
+    return newsCache[code].items;
+  }
+  const rssUrl = NEWS_SOURCES[code];
+  if(!rssUrl) return [];
+  try {
+    const resp = await fetch(RSS2JSON + encodeURIComponent(rssUrl));
+    if(!resp.ok) return [];
+    const data = await resp.json();
+    const items = (data.items||[]).map(item=>({
+      title: item.title,
+      link: item.link,
+      source: item.author || extractSource(item.title),
+      pubDate: item.pubDate,
+      country: code,
+    }));
+    newsCache[code] = {items, time:Date.now()};
+    return items;
+  } catch(e){
+    return [];
+  }
+}
+
+function showLoading(){
+  newsList.innerHTML = `
+    <div class="news-loading">
+      <div class="loader-ring"></div>
+      <span>Loading news...</span>
+    </div>`;
+}
+
+function extractSource(title){
+  const match = title.match(/\s-\s([^-]+)$/);
+  return match ? match[1].trim() : 'News';
+}
+
+function renderNews(items, region){
+  if(!items.length){
+    newsList.innerHTML = `<div class="news-empty">No news available for this region.<br>Try selecting a different country.</div>`;
+    return;
+  }
+
+  newsList.innerHTML = items.map((item, i)=>{
+    const cleanTitle = item.title.replace(/\s-\s[^-]+$/, '').trim();
+    const timeAgo = getTimeAgo(item.pubDate);
+    const source = item.source || 'Unknown';
+    const delay = i * 40;
+    const flag = getFlagEmoji(item.country);
+    const countryName = COUNTRY_NAMES[item.country] || item.country;
+
+    return `
+      <a class="news-card" href="${item.link}" target="_blank" rel="noopener"
+         style="animation:cardSlideIn 0.4s ease-out ${delay}ms both">
+        <div class="news-card-source" style="color:${region.color}">
+          <span class="src-dot" style="background:${region.color}"></span>
+          ${source}
+          <span class="news-card-country">${flag} ${countryName}</span>
+        </div>
+        <h4>${cleanTitle}</h4>
+        <div class="news-card-meta">
+          <span class="time">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+            </svg>
+            ${timeAgo}
+          </span>
+          <span class="arrow">&rarr;</span>
+        </div>
+      </a>`;
+  }).join('');
+}
+
+function getTimeAgo(dateStr){
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diff/60000);
+  if(mins<1) return 'just now';
+  if(mins<60) return `${mins}m ago`;
+  const hrs = Math.floor(mins/60);
+  if(hrs<24) return `${hrs}h ago`;
+  const days = Math.floor(hrs/24);
+  return `${days}d ago`;
+}
+
+// ═══════════════════════════════════════════════════
+//  ANIMATION LOOP
+// ═══════════════════════════════════════════════════
+let time = 0;
+function animate(){
+  requestAnimationFrame(animate);
+  time += 0.01;
+  if(fallbackMat.uniforms) fallbackMat.uniforms.time.value = time;
+  controls.update();
+
+  // Pulse rings
+  for(let i=pulseRings.length-1; i>=0; i--){
+    const pr = pulseRings[i];
+    const elapsed = (Date.now()-pr.startTime)/1000;
+    const scale = 1 + elapsed * 8;
+    const opacity = Math.max(0, 0.8 - elapsed * 0.4);
+    pr.mesh.scale.set(scale,scale,1);
+    pr.mesh.material.opacity = opacity;
+    if(opacity<=0){
+      markerGroup.remove(pr.mesh);
+      pr.mesh.geometry.dispose();
+      pr.mesh.material.dispose();
+      pulseRings.splice(i,1);
+    }
+  }
+
+  // Marker pulse
+  const pulse = Math.sin(time*3)*0.3+0.7;
+  allCityMeshes.forEach(c=>{
+    if(activeRegion && c.region.id === activeRegion){
+      c.mesh.scale.setScalar(1+Math.sin(time*4)*0.3);
+    } else {
+      c.mesh.scale.setScalar(pulse);
+    }
+  });
+
+  renderer.render(scene, camera);
+}
+animate();
+
+// ═══════════════════════════════════════════════════
+//  RESIZE
+// ═══════════════════════════════════════════════════
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ═══════════════════════════════════════════════════
+//  INTRO SEQUENCE
+// ═══════════════════════════════════════════════════
+(function intro(){
+  const bar = document.getElementById('intro-bar');
+  const overlay = document.getElementById('intro');
+  let progress = 0;
+  const iv = setInterval(()=>{
+    progress += Math.random()*15+5;
+    if(progress>=100) progress=100;
+    bar.style.width = progress+'%';
+    if(progress>=100){
+      clearInterval(iv);
+      setTimeout(()=>overlay.classList.add('hidden'), 600);
+    }
+  }, 200);
+})();
+
+// ═══════════════════════════════════════════════════
+//  GLOBAL TRENDING NEWS
+// ═══════════════════════════════════════════════════
+const TRENDING_COUNTRIES = ['US','GB','KR','JP','DE','FR','IN','AU'];
+const trendingList = document.getElementById('trending-list');
+const tickerContent = document.getElementById('ticker-content');
+let trendingCache = {items:[], time:0};
+
+async function fetchGlobalTrending(){
+  trendingList.innerHTML = '<div class="news-loading"><div class="loader-ring"></div><span>Collecting global trends...</span></div>';
+
+  if(trendingCache.items.length && Date.now()-trendingCache.time < 300000){
+    renderTrending(trendingCache.items);
+    renderTicker(trendingCache.items);
+    return;
+  }
+
+  const allItems = [];
+  const fetches = TRENDING_COUNTRIES.map(code => fetchSingleCountry(code));
+  const results = await Promise.all(fetches);
+  results.forEach(items => allItems.push(...items));
+
+  allItems.sort((a,b)=>new Date(b.pubDate)-new Date(a.pubDate));
+  const top = allItems.slice(0, 20);
+  trendingCache = {items:top, time:Date.now()};
+  renderTrending(top);
+  renderTicker(allItems.slice(0, 40));
+}
+
+function renderTrending(items){
+  if(!items.length){
+    trendingList.innerHTML = '<div class="news-empty">Unable to load news.</div>';
+    return;
+  }
+  trendingList.innerHTML = items.slice(0,12).map((item,i)=>{
+    const cleanTitle = item.title.replace(/\s-\s[^-]+$/, '').trim();
+    const timeAgo = getTimeAgo(item.pubDate);
+    const flag = getFlagEmoji(item.country);
+    const cName = COUNTRY_NAMES[item.country] || item.country;
+    const delay = i * 50;
+    return `
+      <a class="trending-item" href="${item.link}" target="_blank" rel="noopener"
+         style="animation:cardSlideIn 0.35s ease-out ${delay}ms both">
+        <span class="rank ${i<3?'top3':''}">${i+1}</span>
+        <h4>${cleanTitle}</h4>
+        <div class="trending-meta">
+          <span class="country-tag">${flag} ${cName}</span>
+          <span>${timeAgo}</span>
+        </div>
+      </a>`;
+  }).join('');
+}
+
+function renderTicker(items){
+  if(!items.length) return;
+  // Duplicate items for seamless infinite scroll
+  const tickerItems = items.map(item=>{
+    const cleanTitle = item.title.replace(/\s-\s[^-]+$/, '').trim();
+    const flag = getFlagEmoji(item.country);
+    return `<span class="ticker-item"><span class="ticker-dot"></span><span class="ticker-flag">${flag}</span><a href="${item.link}" target="_blank" rel="noopener">${cleanTitle}</a></span>`;
+  }).join('');
+  tickerContent.innerHTML = tickerItems + tickerItems; // double for loop
+}
+
+document.getElementById('refresh-trending').addEventListener('click', ()=>{
+  trendingCache = {items:[], time:0};
+  TRENDING_COUNTRIES.forEach(c=> delete newsCache[c]);
+  fetchGlobalTrending();
+});
+
+// Load trending after intro
+setTimeout(fetchGlobalTrending, 2500);
+
+// ═══════════════════════════════════════════════════
+//  KEYBOARD SHORTCUTS
+// ═══════════════════════════════════════════════════
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Escape') closePanel();
+});
+</script>
+</body>
+</html>
